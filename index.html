@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<title>法术小狗闯江湖</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#1a0a2a; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:100vh; font-family:'PingFang SC','Microsoft YaHei',sans-serif; }
+#game-container { position:relative; }
+canvas { display:block; border-radius:12px; box-shadow:0 0 40px rgba(150,100,255,0.4); }
+</style>
+</head>
+<body>
+<div id="game-container"></div>
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
+<script>
+// ===== 工具函数 =====
+function drawDog(gfx, x, y, scale=1, color=0xf5a623) {
+  const s = scale;
+  gfx.fillStyle(color);
+  gfx.fillCircle(x, y, 18*s); // 身体
+  gfx.fillCircle(x, y-20*s, 14*s); // 头
+  gfx.fillStyle(0xe8813a);
+  // 耳朵
+  gfx.fillTriangle(x-10*s, y-30*s, x-18*s, y-44*s, x-4*s, y-28*s);
+  gfx.fillTriangle(x+10*s, y-30*s, x+18*s, y-44*s, x+4*s, y-28*s);
+  // 尾巴
+  gfx.fillCircle(x+20*s, y-8*s, 7*s);
+  gfx.fillCircle(x+26*s, y-14*s, 5*s);
+  // 脸
+  gfx.fillStyle(0xfde8c8);
+  gfx.fillCircle(x, y-18*s, 9*s);
+  gfx.fillStyle(0x333333);
+  gfx.fillCircle(x-4*s, y-21*s, 2*s); // 眼睛
+  gfx.fillCircle(x+4*s, y-21*s, 2*s);
+  gfx.fillStyle(0xff6b6b);
+  gfx.fillCircle(x, y-15*s, 2.5*s); // 鼻子
+}
+
+function drawCat(gfx, x, y, scale=1) {
+  const s = scale;
+  gfx.fillStyle(0xe0d0c0);
+  gfx.fillCircle(x, y, 16*s);
+  gfx.fillCircle(x, y-18*s, 13*s);
+  // 猫耳
+  gfx.fillStyle(0xd4b896);
+  gfx.fillTriangle(x-8*s, y-28*s, x-16*s, y-42*s, x-2*s, y-26*s);
+  gfx.fillTriangle(x+8*s, y-28*s, x+16*s, y-42*s, x+2*s, y-26*s);
+  gfx.fillStyle(0xfff0e0);
+  gfx.fillCircle(x, y-16*s, 8*s);
+  gfx.fillStyle(0x444444);
+  gfx.fillEllipse(x-4*s, y-19*s, 3*s, 5*s);
+  gfx.fillEllipse(x+4*s, y-19*s, 3*s, 5*s);
+  gfx.fillStyle(0xff9999);
+  gfx.fillCircle(x, y-13*s, 2*s);
+  // 胡须
+  gfx.fillStyle(0x888888);
+  gfx.fillRect(x-18*s, y-14*s, 12*s, 1.5*s);
+  gfx.fillRect(x+6*s, y-14*s, 12*s, 1.5*s);
+}
+
+function drawBossCat(gfx, x, y) {
+  drawCat(gfx, x, y, 1.8);
+  // 皇冠
+  gfx.fillStyle(0xffd700);
+  gfx.fillRect(x-16, y-60, 32, 8);
+  gfx.fillTriangle(x-16, y-60, x-10, y-72, x-4, y-60);
+  gfx.fillTriangle(x-4, y-60, x+2, y-76, x+8, y-60);
+  gfx.fillTriangle(x+8, y-60, x+14, y-72, x+20, y-60);
+}
+
+// ===== 开始场景 =====
+class StartScene extends Phaser.Scene {
+  constructor() { super('StartScene'); }
+  create() {
+    const W=800, H=600;
+    // 背景
+    this.add.rectangle(W/2, H/2, W, H, 0x2d5a1b);
+    // 草地纹理
+    for(let i=0;i<30;i++){
+      this.add.rectangle(Phaser.Math.Between(0,800), Phaser.Math.Between(0,600), 3, 12, 0x4a7a2a, 0.5).setAngle(Phaser.Math.Between(-20,20));
+    }
+    // 标题背景
+    this.add.rectangle(W/2, 160, 520, 100, 0x1a0a2a, 0.85).setStrokeStyle(3, 0xc084fc);
+    this.add.text(W/2, 130, '⚔️ 法术小狗闯江湖 ⚔️', {
+      fontSize:'32px', color:'#f5c842', fontStyle:'bold', stroke:'#7c3aed', strokeThickness:4
+    }).setOrigin(0.5);
+    this.add.text(W/2, 175, '一只柴犬的武侠传说', {fontSize:'18px', color:'#c084fc'}).setOrigin(0.5);
+
+    // 画主角
+    const dogGfx = this.add.graphics();
+    drawDog(dogGfx, W/2, 320, 2.2);
+
+    // 说明
+    const infoBox = this.add.rectangle(W/2, 470, 460, 110, 0x0a0a1a, 0.8).setStrokeStyle(2, 0x38bdf8);
+    this.add.text(W/2, 435, '操作说明', {fontSize:'16px', color:'#38bdf8', fontStyle:'bold'}).setOrigin(0.5);
+    this.add.text(W/2, 460, 'WASD / 方向键：移动', {fontSize:'14px', color:'#e0e0e0'}).setOrigin(0.5);
+    this.add.text(W/2, 482, '空格键：释放魔法球', {fontSize:'14px', color:'#e0e0e0'}).setOrigin(0.5);
+    this.add.text(W/2, 504, '消灭波斯猫，打败门主！', {fontSize:'14px', color:'#fbbf24'}).setOrigin(0.5);
+
+    // 开始按钮
+    const btn = this.add.rectangle(W/2, 560, 180, 44, 0x7c3aed).setStrokeStyle(2, 0xc084fc).setInteractive({useHandCursor:true});
+    const btnTxt = this.add.text(W/2, 560, '🐾 开始闯江湖', {fontSize:'18px', color:'#fff', fontStyle:'bold'}).setOrigin(0.5);
+    btn.on('pointerover', ()=>{ btn.setFillStyle(0x9d4edd); });
+    btn.on('pointerout', ()=>{ btn.setFillStyle(0x7c3aed); });
+    btn.on('pointerdown', ()=>{ this.scene.start('GameScene'); });
+
+    // 也可按回车开始
+    this.input.keyboard.once('keydown-ENTER', ()=>{ this.scene.start('GameScene'); });
+    this.input.keyboard.once('keydown-SPACE', ()=>{ this.scene.start('GameScene'); });
+  }
+}
+
+// ===== 游戏场景 =====
+class GameScene extends Phaser.Scene {
+  constructor() { super('GameScene'); }
+
+  create() {
+    const W=800, H=600;
+    this.W = W; this.H = H;
+    this.score = 0;
+    this.gameOver = false;
+    this.bossSpawned = false;
+    this.bossDefeated = false;
+    this.spellCooldown = 0;
+    this.enemySpawnTimer = 0;
+    this.invincibleTimer = 0;
+
+    // 玩家数据
+    this.player = { x:400, y:300, hp:100, maxHp:100, speed:160, facing:0 };
+    this.enemies = [];
+    this.spells = [];
+    this.enemySpells = [];
+    this.boss = null;
+
+    // 绘制图层
+    this.bgGfx = this.add.graphics();
+    this.decorGfx = this.add.graphics();
+    this.entityGfx = this.add.graphics();
+    this.fxGfx = this.add.graphics();
+    this.uiGfx = this.add.graphics();
+
+    this.drawBackground();
+    this.drawDecorations();
+    this.spawnEnemies(4);
+
+    // 键盘
+    this.cursors = this.input.keyboard.createCursorKeys();
+    this.wasd = this.input.keyboard.addKeys({
+      up: Phaser.Input.Keyboard.KeyCodes.W,
+      down: Phaser.Input.Keyboard.KeyCodes.S,
+      left: Phaser.Input.Keyboard.KeyCodes.A,
+      right: Phaser.Input.Keyboard.KeyCodes.D,
+      space: Phaser.Input.Keyboard.KeyCodes.SPACE
+    });
+
+    // UI文字
+    this.scoreTxt = this.add.text(16, 16, '分数: 0', {fontSize:'20px', color:'#fbbf24', stroke:'#000', strokeThickness:3});
+    this.tipTxt = this.add.text(W/2, H-24, '消灭10只猫咪，大Boss将出现！', {fontSize:'14px', color:'#a0a0a0'}).setOrigin(0.5);
+
+    this.spellEffects = [];
+  }
+
+  drawBackground() {
+    const g = this.bgGfx;
+    g.fillStyle(0x3a7a28); g.fillRect(0,0,800,600);
+    // 草地细节
+    g.fillStyle(0x4a8a32, 0.6);
+    for(let i=0;i<20;i++){
+      const x=Phaser.Math.Between(0,800), y=Phaser.Math.Between(0,600);
+      g.fillCircle(x,y,Phaser.Math.Between(20,50));
+    }
+    // 小路
+    g.fillStyle(0x8b7355, 0.4);
+    g.fillRect(360,0,80,600);
+    g.fillRect(0,280,800,40);
+  }
+
+  drawDecorations() {
+    const g = this.decorGfx;
+    // 树
+    const trees = [[80,80],[720,80],[80,520],[720,520],[200,150],[600,450]];
+    for(const [tx,ty] of trees){
+      g.fillStyle(0x5c4033); g.fillRect(tx-6,ty,12,30);
+      g.fillStyle(0x2d7a1b); g.fillCircle(tx,ty-5,28);
+      g.fillStyle(0x3a9a25); g.fillCircle(tx-10,ty+5,18);
+      g.fillStyle(0x3a9a25); g.fillCircle(tx+10,ty+5,18);
+    }
+    // 石头
+    const stones = [[150,400],[650,200],[400,120],[400,480]];
+    for(const [sx,sy] of stones){
+      g.fillStyle(0x888888); g.fillEllipse(sx,sy,40,28);
+      g.fillStyle(0xaaaaaa); g.fillEllipse(sx-4,sy-4,20,14);
+    }
+  }
+
+  spawnEnemies(count) {
+    for(let i=0;i<count;i++){
+      let x,y;
+      do {
+        x = Phaser.Math.Between(60,740);
+        y = Phaser.Math.Between(60,540);
+      } while(Phaser.Math.Distance.Between(x,y,this.player.x,this.player.y)<150);
+      this.enemies.push({x,y,hp:30,maxHp:30,shootTimer:Phaser.Math.Between(60,180),speed:70+Math.random()*30});
+    }
+  }
+
+  fireSpell() {
+    if(this.spellCooldown>0) return;
+    this.spellCooldown = 25;
+    const angle = this.player.facing;
+    this.spells.push({x:this.player.x, y:this.player.y, vx:Math.cos(angle)*320, vy:Math.sin(angle)*320, life:60});
+  }
+
+  update(time, delta) {
+    if(this.gameOver) return;
+    const dt = delta/1000;
+    const p = this.player;
+
+    // 移动
+    let dx=0, dy=0;
+    if(this.cursors.left.isDown||this.wasd.left.isDown) dx=-1;
+    if(this.cursors.right.isDown||this.wasd.right.isDown) dx=1;
+    if(this.cursors.up.isDown||this.wasd.up.isDown) dy=-1;
+    if(this.cursors.down.isDown||this.wasd.down.isDown) dy=1;
+    if(dx!==0||dy!==0){
+      const len=Math.sqrt(dx*dx+dy*dy);
+      p.x = Phaser.Math.Clamp(p.x+dx/len*p.speed*dt,30,770);
+      p.y = Phaser.Math.Clamp(p.y+dy/len*p.speed*dt,30,570);
+      p.facing = Math.atan2(dy,dx);
+    }
+
+    if(this.spellCooldown>0) this.spellCooldown--;
+    if(this.invincibleTimer>0) this.invincibleTimer--;
+
+    // 发射法术
+    if(Phaser.Input.Keyboard.JustDown(this.wasd.space)||        Phaser.Input.Keyboard.JustDown(this.cursors.space)){
+      this.fireSpell();
+    }
+
+    // 更新法术
+    this.spells = this.spells.filter(s=>{
+      s.x+=s.vx*dt; s.y+=s.vy*dt; s.life--;
+      if(s.x<0||s.x>800||s.y<0||s.y>600||s.life<=0) return false;
+      // 击中敌人
+      for(let i=this.enemies.length-1;i>=0;i--){
+        const e=this.enemies[i];
+        if(Phaser.Math.Distance.Between(s.x,s.y,e.x,e.y)<22){
+          e.hp-=20;
+          this.addFx(e.x,e.y,'hit');
+          if(e.hp<=0){ this.enemies.splice(i,1); this.score+=10; this.scoreTxt.setText('分数: '+this.score); this.checkBossSpawn(); }
+          return false;
+        }
+      }
+      // 击中Boss
+      if(this.boss && !this.bossDefeated){
+        if(Phaser.Math.Distance.Between(s.x,s.y,this.boss.x,this.boss.y)<45){
+          this.boss.hp-=15;
+          this.addFx(this.boss.x,this.boss.y,'hit');
+          if(this.boss.hp<=0){ this.bossDefeated=true; this.score+=100; this.scoreTxt.setText('分数: '+this.score); this.winGame(); }
+          return false;
+        }
+      }
+      return true;
+    });
+
+    // 更新敌人
+    for(const e of this.enemies){
+      const ang=Math.atan2(p.y-e.y,p.x-e.x);
+      e.x+=Math.cos(ang)*e.speed*dt;
+      e.y+=Math.sin(ang)*e.speed*dt;
+      e.shootTimer--;
+      if(e.shootTimer<=0){
+        e.shootTimer=Phaser.Math.Between(90,180);
+        this.enemySpells.push({x:e.x,y:e.y,vx:Math.cos(ang)*120,vy:Math.sin(ang)*120,life:80});
+      }
+      // 近战伤害
+      if(this.invincibleTimer<=0 && Phaser.Math.Distance.Between(e.x,e.y,p.x,p.y)<30){
+        p.hp-=8; this.invincibleTimer=60; this.addFx(p.x,p.y,'hurt');
+        if(p.hp<=0){ p.hp=0; this.endGame(); }
+      }
+    }
+
+    // Boss逻辑
+    if(this.boss && !this.bossDefeated){
+      const b=this.boss;
+      const ang=Math.atan2(p.y-b.y,p.x-b.x);
+      b.x+=Math.cos(ang)*b.speed*dt;
+      b.y+=Math.sin(ang)*b.speed*dt;
+      b.shootTimer--;
+      if(b.shootTimer<=0){
+        b.shootTimer=50;
+        // Boss发射3方向
+        for(let a=-0.3;a<=0.3;a+=0.3){
+          this.enemySpells.push({x:b.x,y:b.y,vx:Math.cos(ang+a)*150,vy:Math.sin(ang+a)*150,life:80});
+        }
+      }
+      if(this.invincibleTimer<=0 && Phaser.Math.Distance.Between(b.x,b.y,p.x,p.y)<50){
+        p.hp-=15; this.invincibleTimer=60; this.addFx(p.x,p.y,'hurt');
+        if(p.hp<=0){ p.hp=0; this.endGame(); }
+      }
+    }
+
+    // 更新敌方法术
+    this.enemySpells = this.enemySpells.filter(s=>{
+      s.x+=s.vx*dt; s.y+=s.vy*dt; s.life--;
+      if(s.x<0||s.x>800||s.y<0||s.y>600||s.life<=0) return false;
+      if(this.invincibleTimer<=0 && Phaser.Math.Distance.Between(s.x,s.y,p.x,p.y)<20){
+        p.hp-=10; this.invincibleTimer=60; this.addFx(p.x,p.y,'hurt');
+        if(p.hp<=0){ p.hp=0; this.endGame(); }
+        return false;
+      }
+      return true;
+    });
+
+    // 更新特效
+    this.spellEffects = this.spellEffects.filter(f=>{ f.life--; return f.life>0; });
+
+    // 自动生成敌人
+    if(!this.bossSpawned){
+      this.enemySpawnTimer++;
+      if(this.enemySpawnTimer>300 && this.enemies.length<6){
+        this.enemySpawnTimer=0;
+        this.spawnEnemies(2);
+      }
+    }
+
+    this.drawAll();
+  }
+
+  checkBossSpawn(){
+    if(!this.bossSpawned && this.score>=100){
+      this.bossSpawned=true;
+      this.enemies=[];
+      this.boss={x:100,y:100,hp:300,maxHp:300,speed:60,shootTimer:60};
+      this.tipTxt.setText('⚠️ 波斯猫门主出现了！！');
+      this.tipTxt.setColor('#ff4444');
+    }
+  }
+
+  addFx(x,y,type){
+    this.spellEffects.push({x,y,type,life:20,maxLife:20});
+  }
+
+  drawAll(){
+    const g=this.entityGfx; g.clear();
+    const fx=this.fxGfx; fx.clear();
+    const ui=this.uiGfx; ui.clear();
+
+    // 画敌人
+    for(const e of this.enemies){
+      drawCat(g,e.x,e.y,1);
+      // 血条
+      const bw=40, bh=5;
+      g.fillStyle(0x333333); g.fillRect(e.x-bw/2,e.y-45,bw,bh);
+      g.fillStyle(0xff4444); g.fillRect(e.x-bw/2,e.y-45,bw*(e.hp/e.maxHp),bh);
+    }
+
+    // 画Boss
+    if(this.boss && !this.bossDefeated){
+      const b=this.boss;
+      drawBossCat(g,b.x,b.y);
+      const bw=100,bh=10;
+      g.fillStyle(0x222222); g.fillRoundedRect(b.x-bw/2,b.y-85,bw,bh,4);
+      g.fillStyle(0xff2222); g.fillRoundedRect(b.x-bw/2,b.y-85,bw*(b.hp/b.maxHp),bh,4);
+      g.fillStyle(0xffd700,0.3); g.strokeRoundedRect(b.x-bw/2,b.y-85,bw,bh,4);
+    }
+
+    // 画玩家法术
+    for(const s of this.spells){
+      fx.fillStyle(0x7c3aed,0.9); fx.fillCircle(s.x,s.y,10);
+      fx.fillStyle(0xc084fc,0.6); fx.fillCircle(s.x,s.y,15);
+      fx.fillStyle(0xffffff,0.4); fx.fillCircle(s.x,s.y,6);
+    }
+
+    // 画敌方法术
+    for(const s of this.enemySpells){
+      fx.fillStyle(0xff4444,0.8); fx.fillCircle(s.x,s.y,8);
+      fx.fillStyle(0xff8888,0.5); fx.fillCircle(s.x,s.y,12);
+    }
+
+    // 画特效
+    for(const f of this.spellEffects){
+      const ratio=f.life/f.maxLife;
+      const r=30*(1-ratio);
+      if(f.type==='hit'){
+        fx.fillStyle(0xffd700,ratio*0.8); fx.fillCircle(f.x,f.y,r);
+      } else {
+        fx.fillStyle(0xff6666,ratio*0.8); fx.fillCircle(f.x,f.y,r);
+      }
+    }
+
+    // 画玩家（无敌时闪烁）
+    if(this.invincibleTimer<=0 || Math.floor(this.invincibleTimer/5)%2===0){
+      drawDog(g,this.player.x,this.player.y,1.1);
+      // 魔法光环
+      g.lineStyle(2,0x7c3aed,0.5);
+      g.strokeCircle(this.player.x,this.player.y,28);
+    }
+
+    // UI - 玩家血条
+    const hpRatio=this.player.hp/this.player.maxHp;
+    ui.fillStyle(0x000000,0.6); ui.fillRoundedRect(14,44,204,18,6);
+    ui.fillStyle(hpRatio>0.5?0x22cc44:hpRatio>0.25?0xffaa00:0xff2222);
+    ui.fillRoundedRect(16,46,200*hpRatio,14,5);
+    ui.lineStyle(1,0xffffff,0.5); ui.strokeRoundedRect(14,44,204,18,6);
+
+    // 法术冷却指示
+    if(this.spellCooldown>0){
+      ui.fillStyle(0x7c3aed,0.4);
+      ui.fillRect(16,68,200*(1-this.spellCooldown/25),8);
+    }
+  }
+
+  endGame(){
+    this.gameOver=true;
+    this.scene.start('EndScene',{score:this.score,win:false});
+  }
+
+  winGame(){
+    this.gameOver=true;
+    this.time.delayedCall(1000,()=>{
+      this.scene.start('EndScene',{score:this.score,win:true});
+    });
+  }
+}
+
+// ===== 结束场景 =====
+class EndScene extends Phaser.Scene {
+  constructor(){ super('EndScene'); }
+  init(data){ this.resultData=data; }
+  create(){
+    const W=800,H=600;
+    const win=this.resultData.win;
+    const score=this.resultData.score;
+
+    this.add.rectangle(W/2,H/2,W,H,win?0x0a2a0a:0x2a0a0a);
+
+    // 结果标题
+    const title = win ? '🎉 通关成功！🎉' : '💀 小狗倒下了...';
+    const color = win ? '#ffd700' : '#ff6666';
+    this.add.rectangle(W/2,160,500,90,0x0a0a1a,0.85).setStrokeStyle(3,win?0xffd700:0xff4444);
+    this.add.text(W/2,140,title,{fontSize:'34px',color,fontStyle:'bold',stroke:'#000',strokeThickness:4}).setOrigin(0.5);
+    this.add.text(W/2,180,win?'你打败了波斯猫门主，江湖一片太平！':'江湖路远，小狗还需修炼...',{fontSize:'16px',color:'#cccccc'}).setOrigin(0.5);
+
+    // 分数
+    this.add.rectangle(W/2,280,300,80,0x111122,0.9).setStrokeStyle(2,0x38bdf8);
+    this.add.text(W/2,258,'最终分数',{fontSize:'16px',color:'#38bdf8'}).setOrigin(0.5);
+    this.add.text(W/2,295,score+'',{fontSize:'48px',color:'#fbbf24',fontStyle:'bold'}).setOrigin(0.5);
+
+    // 画角色
+    const gfx=this.add.graphics();
+    if(win){ drawDog(gfx,W/2,400,2.0); }
+    else { drawDog(gfx,W/2,400,2.0,0x888888); }
+
+    // 再来一次按钮
+    const btn=this.add.rectangle(W/2,530,180,44,0x7c3aed).setStrokeStyle(2,0xc084fc).setInteractive({useHandCursor:true});
+    this.add.text(W/2,530,'🔄 再闯一次！',{fontSize:'18px',color:'#fff',fontStyle:'bold'}).setOrigin(0.5);
+    btn.on('pointerover',()=>btn.setFillStyle(0x9d4edd));
+    btn.on('pointerout',()=>btn.setFillStyle(0x7c3aed));
+    btn.on('pointerdown',()=>this.scene.start('GameScene'));
+    this.input.keyboard.once('keydown-ENTER',()=>this.scene.start('GameScene'));
+  }
+}
+
+// ===== 启动游戏 =====
+new Phaser.Game({
+  type: Phaser.AUTO,
+  width: 800,
+  height: 600,
+  parent: 'game-container',
+  backgroundColor: '#1a0a2a',
+  scene: [StartScene, GameScene, EndScene]
+});
+</script>
+</body>
+</html>
